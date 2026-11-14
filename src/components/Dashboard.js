@@ -18,15 +18,14 @@ function isoWeek(year,month,day){
   return 1+Math.round((dt-firstThursday)/(7*86400000));}
 
 // workDays: lun-ven esclusi festivi.
-// actual (effettive): lun-sab esclusi festivi (sabato incluso nelle effettive).
+// actual (effettive): tutti i giorni, domeniche e festivi compresi (non entrano nei workDays).
 function calcWeekActuals(entries,consultants,year,month,startDay,endDay,customHolidays){
   var fd=firstDow(year,month),tot=0,workHalves=0,totTrain=0;
   for(var d=startDay;d<=endDay;d++){
     var dow=(fd+d-1)%7;
-    var isSun=dow===6;
     var isHol=isHoliday(year,month,d,customHolidays||[]);
     if(dow<5&&!isHol)workHalves+=2;
-    if(!isSun&&!isHol){
+    {
       consultants.forEach(function(n){var cE=entries[n]||{};var e=cE[makeKey(year,month,d)];if(!e)return;
         ["am","pm"].forEach(function(h){var x=e[h];
           if(x&&x.status==="client")tot+=0.5;

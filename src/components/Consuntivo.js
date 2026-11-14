@@ -28,9 +28,6 @@ function MiniCalendar(p){
 
   function handleCellClick(key,en,e){
     var parts=key.split("-").map(Number);var dd=parts[2];
-    var isSun=(fd+dd-1)%7===6;
-    var isHol=isHoliday(year,month,dd,customHolidays);
-    if(isSun||isHol)return;
     if(copyData){
       if(!isSlotFree(en,"am")||!isSlotFree(en,"pm")){alert("La destinazione e' gia' occupata");return;}
       onSave(name,key,JSON.parse(JSON.stringify(copyData)));
@@ -72,22 +69,22 @@ function MiniCalendar(p){
       var isSun=(fd+d-1)%7===6;
       var has=amBg!=="transparent"||pmBg!=="transparent";
       var isT=d&&today.getFullYear()===year&&today.getMonth()===month&&today.getDate()===d;
-      var canPaste=copyData&&!isSun&&!isHol&&isSlotFree(en,"am")&&isSlotFree(en,"pm");
-      return(<div key={key} onClick={function(e){if(!isSun&&!isHol)handleCellClick(key,en,e);}} style={{
+      var canPaste=copyData&&isSlotFree(en,"am")&&isSlotFree(en,"pm");
+      return(<div key={key} onClick={function(e){handleCellClick(key,en,e);}} style={{
         position:"relative",aspectRatio:"1",display:"flex",alignItems:"center",justifyContent:"center",
         borderRadius:6,overflow:"hidden",
-        cursor:isHol?"default":isSun?"default":(copyData?(canPaste?"pointer":"not-allowed"):"pointer"),
+        cursor:(copyData?(canPaste?"pointer":"not-allowed"):"pointer"),
         border:canPaste?"2px dashed #A5D6A7":isT?"2px solid "+CL.red:"1px solid #e8e8e8",
-        background:isHol?HOLIDAY_BG:isSun?"#f0f0f0":(canPaste?"#E8F5E9":"#fafafa"),
+        background:isHol&&!has?HOLIDAY_BG:isSun&&!has?"#f0f0f0":(canPaste?"#E8F5E9":"#fafafa"),
         userSelect:"none",
-        opacity:copyData&&!canPaste&&!has&&!isHol?0.4:1
+        opacity:copyData&&!canPaste&&!has?0.4:1
       }}>
-        {isHol&&<span style={{fontSize:13,fontWeight:700,color:"#fff",userSelect:"none"}}>{HOLIDAY_LETTER}</span>}
-        {!isHol&&has&&!isSun&&<div style={{position:"absolute",inset:0,display:"flex",flexDirection:"column"}}>
+        {isHol&&!has&&<span style={{fontSize:13,fontWeight:700,color:"#fff",userSelect:"none"}}>{HOLIDAY_LETTER}</span>}
+        {has&&<div style={{position:"absolute",inset:0,display:"flex",flexDirection:"column"}}>
           <div style={{flex:1,background:amBg,opacity:.85,display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>{amLbl&&<span style={{fontSize:5,fontWeight:600,color:"#fff",textShadow:"0 1px 1px rgba(0,0,0,.5)",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:"100%",padding:"0 1px"}}>{amLbl}</span>}</div>
           <div style={{flex:1,background:pmBg,opacity:.85,display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>{pmLbl&&<span style={{fontSize:5,fontWeight:600,color:"#fff",textShadow:"0 1px 1px rgba(0,0,0,.5)",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:"100%",padding:"0 1px"}}>{pmLbl}</span>}</div>
         </div>}
-        {!isHol&&<span style={{position:"relative",zIndex:1,fontSize:12,fontWeight:isT?700:500,color:has&&!isSun?"#fff":isSun?"#ccc":"#444"}}>{d}</span>}
+        {(!isHol||has)&&<span style={{position:"relative",zIndex:1,fontSize:12,fontWeight:isT?700:500,color:has?"#fff":isSun?"#ccc":"#444"}}>{d}</span>}
       </div>);
     })}</div>
 

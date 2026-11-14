@@ -12,17 +12,19 @@ export function Panoramica(p){
 
   var allUsed={},hasBusy=false,hasComm=false,hasTrain=false,totCliAll=0,totBusyAll=0,totCommAll=0,totTrainAll=0;
   // Totali per soli consulenti Opex (usati per "Disponibili")
-  var totCliOpex=0,totBusyOpex=0,totCommOpex=0,totTrainOpex=0,opexCount=0;
+  var totCliOpex=0,totBusyOpex=0,totCommOpex=0,totTrainOpex=0,opexCount=0,usedWorkOpex=0;
   var totCliPerCons={};
-  cons.forEach(function(name){var cE=entries[name]||{};var tCli=0,tBusy=0,tComm=0,tTrain=0;
+  cons.forEach(function(name){var cE=entries[name]||{};var tCli=0,tBusy=0,tComm=0,tTrain=0,tWork=0;
     for(var d=1;d<=days;d++){var e=cE[makeKey(year,month,d)];if(!e)continue;
+      var wdDay=(fd+d-1)%7<5&&!isHoliday(year,month,d,customHolidays);
       ["am","pm"].forEach(function(h){var x=e[h];if(!x||!x.status)return;
+        if(wdDay)tWork+=.5;
         if(x.status==="client"&&x.client){allUsed[x.client]=true;totCliAll+=.5;tCli+=.5;}
         if(x.status==="busy"){hasBusy=true;totBusyAll+=.5;tBusy+=.5;}
         if(x.status==="commercial"){hasComm=true;totCommAll+=.5;tComm+=.5;}
         if(x.status==="training"){hasTrain=true;totTrainAll+=.5;tTrain+=.5;}});}
     totCliPerCons[name]=tCli;
-    if(!onCallSet[name]){opexCount++;totCliOpex+=tCli;totBusyOpex+=tBusy;totCommOpex+=tComm;totTrainOpex+=tTrain;}});
+    if(!onCallSet[name]){opexCount++;usedWorkOpex+=tWork;totCliOpex+=tCli;totBusyOpex+=tBusy;totCommOpex+=tComm;totTrainOpex+=tTrain;}});
   var usedList=Object.keys(allUsed);
 
   var consSorted=cons.slice().sort(function(a,b){
@@ -36,7 +38,9 @@ export function Panoramica(p){
   for(var d=1;d<=days;d++){if((fd+d-1)%7<5&&!isHoliday(year,month,d,customHolidays))workDays++;}
 
   var totPreviste=calcMonthlyPlanned(clients,cBud,cEnd,year,month,cStart,customHolidays);
-  var totDisponibili=workDays*opexCount-totCliOpex-totBusyOpex-totCommOpex-totTrainOpex;
+  // Disponibili: sottrae solo le giornate cadute su giorni lavorativi (lun-ven non festivi);
+  // sabati, domeniche e festivi lavorati contano come effettive ma non riducono la disponibilita'.
+  var totDisponibili=workDays*opexCount-usedWorkOpex;
 
   function matchFilter(half){
     if(!filter)return true;
@@ -99,7 +103,7 @@ export function Panoramica(p){
       <th style={{padding:"7px 5px",borderBottom:"2px solid "+CL.red,textAlign:"center",fontWeight:700,color:"#7B1FA2",fontSize:11}}>Form.</th>
       <th style={{padding:"7px 5px",borderBottom:"2px solid "+CL.red,textAlign:"center",fontWeight:700,color:"#2E7D32",fontSize:11}}>Libere</th>
     </tr></thead>
-    <tbody>{consSorted.map(function(name){var cE=entries[name]||{},totCli=0,totBusy=0,totComm=0,totTrain=0;var isOC=onCallSet[name];
+    <tbody>{consSorted.map(function(name){var cE=entries[name]||{},totCli=0,totBusy=0,totComm=0,totTrain=0,usedWork=0;var isOC=onCallSet[name];
       var tds=Array.from({length:days},function(_,i){var key=makeKey(year,month,i+1),e=cE[key],isSun=(fd+i)%7===6,isSat=(fd+i)%7===5;
         var isHol=isHoliday(year,month,i+1,customHolidays);
         var amHalf=e&&e.am?e.am:null;
@@ -112,10 +116,11 @@ export function Panoramica(p){
         if(e&&e.am&&e.am.status==="busy")totBusy+=.5;if(e&&e.pm&&e.pm.status==="busy")totBusy+=.5;
         if(e&&e.am&&e.am.status==="commercial")totComm+=.5;if(e&&e.pm&&e.pm.status==="commercial")totComm+=.5;
         if(e&&e.am&&e.am.status==="training")totTrain+=.5;if(e&&e.pm&&e.pm.status==="training")totTrain+=.5;
-        // Cella festiva: nera con F, occupa entrambe le metà
-        if(isHol){return<td key={i+1} style={{padding:1,borderBottom:"1px solid #eee",textAlign:"center"}}><div style={{width:18,height:18,borderRadius:3,margin:"0 auto",background:HOLIDAY_BG,display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:9,fontWeight:700,fontFamily:FONT}}>{HOLIDAY_LETTER}</div></td>;}
+        if((fd+i)%7<5&&!isHol){if(amHalf&&amHalf.status)usedWork+=.5;if(pmHalf&&pmHalf.status)usedWork+=.5;}
+        // Cella festiva vuota: nera con F, occupa entrambe le metà (con impegno si mostra l'impegno)
+        if(isHol&&!(amHalf&&amHalf.status)&&!(pmHalf&&pmHalf.status)){return<td key={i+1} style={{padding:1,borderBottom:"1px solid #eee",textAlign:"center"}}><div style={{width:18,height:18,borderRadius:3,margin:"0 auto",background:HOLIDAY_BG,display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:9,fontWeight:700,fontFamily:FONT}}>{HOLIDAY_LETTER}</div></td>;}
         return<td key={i+1} style={{padding:1,borderBottom:"1px solid #eee",textAlign:"center"}}><div style={{width:18,height:18,borderRadius:3,margin:"0 auto",overflow:"hidden",display:"flex",flexDirection:"column",background:isSun&&amBg==="transparent"&&pmBg==="transparent"?"#f0f0f0":isSat&&amBg==="transparent"&&pmBg==="transparent"?"#f7f5f0":"transparent"}}><div style={Object.assign({flex:1,background:amBg},halfTextStyle)}>{amLetter}</div><div style={Object.assign({flex:1,background:pmBg},halfTextStyle)}>{pmLetter}</div></div></td>;});
-      var libere=workDays-totCli-totBusy-totComm-totTrain;
+      var libere=workDays-usedWork;
       return<tr key={name}>
         <td style={{position:"sticky",left:0,background:"#fff",padding:"4px 10px",borderBottom:"1px solid #eee",fontWeight:600,color:isOC?"#1565C0":CL.greyDk,fontSize:11,zIndex:1}}>{name}{isOC&&<span style={{marginLeft:4,fontSize:8,fontWeight:400,color:"#1565C0",background:"#E3F2FD",borderRadius:3,padding:"1px 4px",verticalAlign:"middle"}}>ch.</span>}</td>
         {tds}
