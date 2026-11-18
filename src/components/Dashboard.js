@@ -2,11 +2,30 @@
 import { useState, useMemo } from "react";
 import { MESI, CL, FONT, sI, sO, fmtNum, calcMonthActuals, calcMonthlyPlanned, isClientActiveInMonth, clientPlannedInMonth, makeKey, daysInMonth, firstDow, isHoliday } from "./shared";
 
+// Settimane complete lun-dom che intersecano il mese: una settimana a cavallo tra due mesi
+// compare per intero (con i giorni del mese adiacente) in entrambi i mesi.
 function getWeeksOfMonth(year,month){
-  var days=daysInMonth(year,month),fd=firstDow(year,month),weeks=[];
-  var wStart=1,wNum=1;
-  for(var d=1;d<=days;d++){var dow=(fd+d-1)%7;if(dow===0&&d>1){weeks.push({num:wNum,start:wStart,end:d-1});wNum++;wStart=d;}}
-  weeks.push({num:wNum,start:wStart,end:days});return weeks;}
+  var weeks=[],last=new Date(year,month+1,0);
+  var first=new Date(year,month,1);var dow=(first.getDay()+6)%7;
+  var mon=new Date(year,month,1-dow);var n=1;
+  while(mon<=last){
+    var days=[];
+    for(var i=0;i<7;i++){var dt=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+i);days.push({y:dt.getFullYear(),m:dt.getMonth(),d:dt.getDate()});}
+    weeks.push({num:n,days:days});n++;
+    mon=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+7);}
+  return weeks;}
+
+// Effettive/formazione/giorni lavorativi su un elenco di giorni {y,m,d} (anche di mesi diversi).
+// workDays: lun-ven esclusi festivi; effettive: tutti i giorni.
+function calcDaysActuals(entries,consultants,days,customHolidays){
+  var tot=0,workHalves=0,totTrain=0;
+  days.forEach(function(x,i){
+    var isHol=isHoliday(x.y,x.m,x.d,customHolidays||[]);
+    if(i<5&&!isHol)workHalves+=2;
+    var key=makeKey(x.y,x.m,x.d);
+    consultants.forEach(function(n){var e=(entries[n]||{})[key];if(!e)return;
+      ["am","pm"].forEach(function(h){var st=e[h];if(st&&st.status==="client")tot+=0.5;if(st&&st.status==="training")totTrain+=0.5;});});});
+  return{actual:tot,workDays:workHalves/2,training:totTrain};}
 
 function isoWeek(year,month,day){
   var dt=new Date(Date.UTC(year,month,day));
@@ -74,9 +93,9 @@ function CumulativeChart(p){
     <p style={{marginTop:8,fontSize:11,color:"#aaa"}}>Tratteggiate = proiezione. Continua = effettivo fino a {MESI[cM]}</p></div>);}
 
 function generateWeeklyMail(data,year,wMo,weeks,monthlyPlanned,target,months,cM){
-  var today=new Date();var todayD=today.getDate();var todayM=today.getMonth();
+  var today=new Date();var todayStart=new Date(today.getFullYear(),today.getMonth(),today.getDate());
   var prevWeek=null;
-  for(var wi=weeks.length-1;wi>=0;wi--){if(wMo<todayM||(wMo===todayM&&weeks[wi].end<todayD)){prevWeek=weeks[wi];break;}}
+  for(var wi=weeks.length-1;wi>=0;wi--){if(weeks[wi].endDate<todayStart){prevWeek=weeks[wi];break;}}
   if(!prevWeek)prevWeek=weeks[weeks.length-1];
   var yr2=String(year).substring(2);
   var ytdActual=months.reduce(function(s,m,i){return i<=cM?s+m.actual:s;},0);
@@ -96,7 +115,7 @@ function generateWeeklyMail(data,year,wMo,weeks,monthlyPlanned,target,months,cM)
   lines.push("Effettive YTD: "+fmtNum(ytdActual)+" gg");
   lines.push("Raggiungimento: "+ytdPct+"%");
   lines.push("");
-  lines.push("=== SETTIMANA PRECEDENTE: Sett. "+prevWeek.isoW+"/"+yr2+" ("+prevWeek.start+"-"+prevWeek.end+" "+MESI[wMo].substring(0,3)+") ===");
+  lines.push("=== SETTIMANA PRECEDENTE: Sett. "+prevWeek.isoW+"/"+prevWeek.isoY+" ("+prevWeek.label+") ===");
   lines.push("");
   lines.push("Giorni lavorativi: "+fmtNum(prevWeek.workDays)+" gg");
   lines.push("Target: "+fmtNum(prevWeek.target)+" gg");
@@ -108,11 +127,11 @@ function generateWeeklyMail(data,year,wMo,weeks,monthlyPlanned,target,months,cM)
   lines.push("=== DETTAGLIO SETTIMANE "+MESI[wMo].toUpperCase()+" "+year+" ===");
   lines.push("");
   weeks.forEach(function(w){var d=w.actual-w.target;
-    lines.push("Sett. "+w.isoW+"/"+yr2+" ("+w.start+"-"+w.end+") | GG lav: "+fmtNum(w.workDays)+" | Target: "+fmtNum(w.target)+" | Prev: "+fmtNum(w.planned)+" | Eff: "+fmtNum(w.actual)+" | Form. API: "+fmtNum(w.training||0)+" | Delta: "+(d>=0?"+":"")+fmtNum(d));});
+    lines.push("Sett. "+w.isoW+"/"+w.isoY+" ("+w.label+") | GG lav: "+fmtNum(w.workDays)+" | Target: "+fmtNum(w.target)+" | Prev: "+fmtNum(w.planned)+" | Eff: "+fmtNum(w.actual)+" | Form. API: "+fmtNum(w.training||0)+" | Delta: "+(d>=0?"+":"")+fmtNum(d));});
   lines.push("");
   lines.push("---");
   lines.push("OPEX Solutions - Report generato automaticamente");
-  var subject="Report Settimanale OPEX - Sett. "+prevWeek.isoW+"/"+yr2+" - "+MESI[wMo]+" "+year;
+  var subject="Report Settimanale OPEX - Sett. "+prevWeek.isoW+"/"+prevWeek.isoY+" - "+MESI[wMo]+" "+year;
   window.location.href="mailto:?subject="+encodeURIComponent(subject)+"&body="+lines.join("%0D%0A");
 }
 
@@ -136,13 +155,21 @@ export function Dashboard(p){
 
   var months=useMemo(function(){return MESI.map(function(nome,mi){var a=calcMonthActuals(data.entries,data.consultants,year,mi);return{nome:nome.substring(0,3),actual:a.totalClient,planned:monthlyPlanned[mi]||0,target:target,byClient:a.byClient};});},[data,year,target,monthlyPlanned]);
 
-  var weeks=useMemo(function(){var wks=getWeeksOfMonth(year,wMo);var pWMo=monthlyPlanned[wMo]||0;return wks.map(function(w){var wa=calcWeekActuals(data.entries,data.consultants,year,wMo,w.start,w.end,customHolidays);
-    var pR=wa.workDays>0?pWMo*(wa.workDays/20):0;var tR=wa.workDays>0?target*(wa.workDays/20):0;
-    var iw=isoWeek(year,wMo,w.start);
-    return{num:w.num,start:w.start,end:w.end,actual:wa.actual,planned:pR,target:tR,workDays:wa.workDays,training:wa.training,isoW:iw};});},[data,year,wMo,monthlyPlanned,target,customHolidays]);
+  var weeks=useMemo(function(){var wks=getWeeksOfMonth(year,wMo);return wks.map(function(w){var wa=calcDaysActuals(data.entries,data.consultants,w.days,customHolidays);
+    // Previste/target: somma giorno per giorno (lun-ven non festivi) con il budget/target del mese di appartenenza del giorno.
+    var pR=0,tR=0;
+    w.days.forEach(function(x,i){if(i<5&&!isHoliday(x.y,x.m,x.d,customHolidays)){
+      var pm=x.y===year?(monthlyPlanned[x.m]||0):calcMonthlyPlanned(clients,clientBudgets,clientEndDates,x.y,x.m,clientStartDates,customHolidays);
+      pR+=pm/20;tR+=target/20;}});
+    var f=w.days[0],l=w.days[6],th=w.days[3];
+    var iw=isoWeek(th.y,th.m,th.d);
+    var m3=function(mi){return MESI[mi].substring(0,3);};
+    var label=f.m===l.m?(f.d+"–"+l.d+" "+m3(l.m)):(f.d+" "+m3(f.m)+"–"+l.d+" "+m3(l.m));
+    return{num:w.num,endDate:new Date(l.y,l.m,l.d),endDay:l.d,endMonth:l.m,endYear:l.y,label:label,short:f.d+"/"+(f.m+1)+"–"+l.d+"/"+(l.m+1),actual:wa.actual,planned:pR,target:tR,workDays:wa.workDays,training:wa.training,isoW:iw,isoY:String(th.y).substring(2)};});},[data,year,wMo,monthlyPlanned,clients,clientBudgets,clientEndDates,clientStartDates,target,customHolidays]);
 
   var ytdData=useMemo(function(){if(selWeek===null)return null;var w=weeks[selWeek];if(!w)return null;
-    return calcYTD(data.entries,data.consultants,year,wMo,w.end,monthlyPlanned,target,customHolidays);},[selWeek,data,year,wMo,weeks,monthlyPlanned,target,customHolidays]);
+    var inYear=w.endYear===year;var um=inYear?w.endMonth:11;var ud=inYear?w.endDay:daysInMonth(year,11);
+    return calcYTD(data.entries,data.consultants,year,um,ud,monthlyPlanned,target,customHolidays);},[selWeek,data,year,wMo,weeks,monthlyPlanned,target,customHolidays]);
 
   var maxPlanned=monthlyPlanned.length>0?Math.max.apply(null,monthlyPlanned):0;
   var mxM=Math.max(target,maxPlanned,Math.max.apply(null,months.map(function(m){return m.actual;})))||1;
@@ -220,13 +247,13 @@ export function Dashboard(p){
             <div style={{width:14,height:Math.max(2,(w.target/mxW)*170),background:CL.red,borderRadius:"2px 2px 0 0"}}/>
             <div style={{width:14,height:Math.max(2,(w.planned/mxW)*170),background:"#2E7D32",borderRadius:"2px 2px 0 0"}}/>
             <div style={{width:14,height:Math.max(2,(w.actual/mxW)*170),background:CL.grey,borderRadius:"2px 2px 0 0"}}/></div>
-          <div style={{fontSize:11,color:selWeek===i?CL.red:CL.greyMd,fontWeight:selWeek===i?700:400,marginTop:6}}>{w.isoW+"/"+yr2}</div>
-          <div style={{fontSize:9,color:"#aaa"}}>{w.start}-{w.end}</div></div>);})}</div>
+          <div style={{fontSize:11,color:selWeek===i?CL.red:CL.greyMd,fontWeight:selWeek===i?700:400,marginTop:6}}>{w.isoW+"/"+w.isoY}</div>
+          <div style={{fontSize:9,color:"#aaa"}}>{w.short}</div></div>);})}</div>
         <p style={{marginTop:12,fontSize:11,color:"#aaa"}}>Clicca su una settimana per la situazione YTD</p></div>
       <div style={{overflowX:"auto",marginBottom:16}}><table style={{borderCollapse:"collapse",width:"100%",fontSize:13,fontFamily:FONT}}>
         <thead><tr style={{background:"#FFF8F8"}}><th style={{padding:"8px 14px",borderBottom:"2px solid "+CL.red,textAlign:"left"}}>Settimana</th><th style={{padding:"8px",borderBottom:"2px solid "+CL.red}}>GG lav.</th><th style={{padding:"8px",borderBottom:"2px solid "+CL.red}}>Target</th><th style={{padding:"8px",borderBottom:"2px solid "+CL.red}}>Previste</th><th style={{padding:"8px",borderBottom:"2px solid "+CL.red}}>Effettive</th><th style={{padding:"8px",borderBottom:"2px solid "+CL.red,color:"#7B1FA2"}}>Form. API</th><th style={{padding:"8px",borderBottom:"2px solid "+CL.red}}>Delta</th></tr></thead>
         <tbody>{weeks.map(function(w,i){var delta=w.actual-w.target;var yr2=String(year).substring(2);return(<tr key={w.num} onClick={function(){sSelWeek(selWeek===i?null:i);}} style={{cursor:"pointer",background:selWeek===i?"#FFF8F0":"transparent"}}>
-          <td style={{padding:"8px 14px",borderBottom:"1px solid #eee",fontWeight:600,color:CL.greyDk,textAlign:"left"}}>Sett. {w.isoW}/{yr2} ({w.start}-{w.end} {MESI[wMo].substring(0,3)})</td>
+          <td style={{padding:"8px 14px",borderBottom:"1px solid #eee",fontWeight:600,color:CL.greyDk,textAlign:"left"}}>Sett. {w.isoW}/{w.isoY} ({w.label})</td>
           <td style={{padding:"8px",borderBottom:"1px solid #eee",textAlign:"center"}}>{fmtNum(w.workDays)}</td>
           <td style={{padding:"8px",borderBottom:"1px solid #eee",textAlign:"center",color:CL.red,fontWeight:600}}>{fmtNum(w.target)}</td>
           <td style={{padding:"8px",borderBottom:"1px solid #eee",textAlign:"center",color:"#2E7D32",fontWeight:600}}>{fmtNum(w.planned)}</td>
@@ -234,7 +261,7 @@ export function Dashboard(p){
           <td style={{padding:"8px",borderBottom:"1px solid #eee",textAlign:"center",fontWeight:700,color:"#7B1FA2"}}>{w.training?fmtNum(w.training):"-"}</td>
           <td style={{padding:"8px",borderBottom:"1px solid #eee",textAlign:"center",fontWeight:700,color:delta>=0?"#2E7D32":CL.red}}>{(delta>=0?"+":"")+fmtNum(delta)}</td></tr>);})}</tbody></table></div>
       {ytdData&&<div style={{background:"#fff",borderRadius:12,padding:20,border:"1px solid #F0C040"}}>
-        <h4 style={{margin:"0 0 12px",color:CL.greyDk,fontSize:14}}>YTD fino a Sett. {weeks[selWeek].isoW}/{String(year).substring(2)} ({weeks[selWeek].end} {MESI[wMo]})</h4>
+        <h4 style={{margin:"0 0 12px",color:CL.greyDk,fontSize:14}}>YTD fino a Sett. {weeks[selWeek].isoW}/{weeks[selWeek].isoY} ({weeks[selWeek].endDay} {MESI[weeks[selWeek].endMonth]})</h4>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:12}}>
           <div style={{padding:"12px 16px",background:"#FFF3F3",borderRadius:10,border:"1px solid "+CL.red}}><div style={{fontSize:11,color:CL.greyMd}}>Target YTD</div><div style={{fontSize:22,fontWeight:700,color:CL.red}}>{fmtNum(ytdData.target)}</div></div>
           <div style={{padding:"12px 16px",background:"#E8F5E9",borderRadius:10,border:"1px solid #A5D6A7"}}><div style={{fontSize:11,color:CL.greyMd}}>Previste YTD</div><div style={{fontSize:22,fontWeight:700,color:"#2E7D32"}}>{fmtNum(ytdData.planned)}</div></div>
