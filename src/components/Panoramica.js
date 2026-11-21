@@ -5,7 +5,7 @@ import { CL, FONT, makeKey, daysInMonth, firstDow, fmtNum, getHalfBg, getClientC
 var BUSY_COMM_BG="#000";
 
 export function Panoramica(p){
-  var entries=p.entries,cons=p.consultants,clients=p.clients||[],cBud=p.clientBudgets||{},cEnd=p.clientEndDates||{},cStart=p.clientStartDates||{},year=p.year,month=p.month,customHolidays=p.customHolidays||[],onCallConsultants=p.onCallConsultants||[];
+  var entries=p.entries,cons=p.consultants,clients=p.clients||[],cBud=p.clientBudgets||{},cEnd=p.clientEndDates||{},cStart=p.clientStartDates||{},year=p.year,month=p.month,customHolidays=p.customHolidays||[],onCallConsultants=p.onCallConsultants||[],restricted=p.restricted===true;
   var days=daysInMonth(year,month),fd=firstDow(year,month);
   var fs=useState(null),filter=fs[0],sFilter=fs[1];
   var onCallSet={};onCallConsultants.forEach(function(n){onCallSet[n]=true;});
@@ -75,7 +75,8 @@ export function Panoramica(p){
   var halfTextStyle={display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontSize:8,fontWeight:700,lineHeight:1,fontFamily:FONT};
 
   return(<div>
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:10,marginBottom:20}}>
+    {/* KPI nascoste per tutti (21/11/2026): per ripristinarle sostituire display:"none" con "grid" */}
+    <div style={{display:"none",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:10,marginBottom:20}}>
       <div style={{padding:"12px 16px",background:"#FFF3F3",borderRadius:12,border:"1px solid "+CL.red}}><div style={{fontSize:11,color:CL.greyMd}}>Previste clienti</div><div style={{fontSize:22,fontWeight:700,color:CL.red}}>{fmtNum(totPreviste)}</div><div style={{fontSize:11,color:"#888"}}>gg/mese</div></div>
       <div style={{padding:"12px 16px",background:CL.greyLt,borderRadius:12,border:"1px solid #ddd"}}><div style={{fontSize:11,color:CL.greyMd}}>Impegnate consulenza</div><div style={{fontSize:22,fontWeight:700,color:CL.greyDk}}>{fmtNum(totCliAll)}</div><div style={{fontSize:11,color:"#888"}}>gg cliente</div></div>
       <div style={{padding:"12px 16px",background:"#F3E5F5",borderRadius:12,border:"1px solid #CE93D8"}}><div style={{fontSize:11,color:CL.greyMd}}>Impegnate formazione</div><div style={{fontSize:22,fontWeight:700,color:"#7B1FA2"}}>{fmtNum(totTrainAll)}</div><div style={{fontSize:11,color:"#888"}}>gg team</div></div>
@@ -99,9 +100,9 @@ export function Panoramica(p){
       <th style={{position:"sticky",left:0,background:"#fff",padding:"7px 10px",borderBottom:"2px solid "+CL.red,textAlign:"left",minWidth:110,zIndex:2}}>Consulente</th>
       {Array.from({length:days},function(_,i){var isSun=(fd+i)%7===6;var isSat=(fd+i)%7===5;var isHol=isHoliday(year,month,i+1,customHolidays);return<th key={i+1} style={{padding:"5px 2px",borderBottom:"2px solid "+CL.red,textAlign:"center",minWidth:24,color:isSun||isHol?"#bbb":isSat?"#bba":CL.greyMd,fontSize:10}}>{i+1}</th>;})}
       <th style={{padding:"7px 5px",borderBottom:"2px solid "+CL.red,textAlign:"center",fontWeight:700,color:CL.red,fontSize:11}}>GG Cli</th>
-      <th style={{padding:"7px 5px",borderBottom:"2px solid "+CL.red,textAlign:"center",fontWeight:700,color:"#FF8F00",fontSize:11}}>Comm.</th>
-      <th style={{padding:"7px 5px",borderBottom:"2px solid "+CL.red,textAlign:"center",fontWeight:700,color:"#7B1FA2",fontSize:11}}>Form.</th>
-      <th style={{padding:"7px 5px",borderBottom:"2px solid "+CL.red,textAlign:"center",fontWeight:700,color:"#2E7D32",fontSize:11}}>Libere</th>
+      {!restricted&&<th style={{padding:"7px 5px",borderBottom:"2px solid "+CL.red,textAlign:"center",fontWeight:700,color:"#FF8F00",fontSize:11}}>Comm.</th>}
+      {!restricted&&<th style={{padding:"7px 5px",borderBottom:"2px solid "+CL.red,textAlign:"center",fontWeight:700,color:"#7B1FA2",fontSize:11}}>Form.</th>}
+      {!restricted&&<th style={{padding:"7px 5px",borderBottom:"2px solid "+CL.red,textAlign:"center",fontWeight:700,color:"#2E7D32",fontSize:11}}>Libere</th>}
     </tr></thead>
     <tbody>{consSorted.map(function(name){var cE=entries[name]||{},totCli=0,totBusy=0,totComm=0,totTrain=0,usedWork=0;var isOC=onCallSet[name];
       var tds=Array.from({length:days},function(_,i){var key=makeKey(year,month,i+1),e=cE[key],isSun=(fd+i)%7===6,isSat=(fd+i)%7===5;
@@ -125,8 +126,8 @@ export function Panoramica(p){
         <td style={{position:"sticky",left:0,background:"#fff",padding:"4px 10px",borderBottom:"1px solid #eee",fontWeight:600,color:isOC?"#1565C0":CL.greyDk,fontSize:11,zIndex:1}}>{name}{isOC&&<span style={{marginLeft:4,fontSize:8,fontWeight:400,color:"#1565C0",background:"#E3F2FD",borderRadius:3,padding:"1px 4px",verticalAlign:"middle"}}>ch.</span>}</td>
         {tds}
         <td style={{padding:"4px 5px",borderBottom:"1px solid #eee",textAlign:"center",fontWeight:700,color:CL.red,fontSize:12}}>{fmtNum(totCli)}</td>
-        <td style={{padding:"4px 5px",borderBottom:"1px solid #eee",textAlign:"center",fontWeight:700,color:"#FF8F00",fontSize:12}}>{totComm?fmtNum(totComm):"-"}</td>
-        <td style={{padding:"4px 5px",borderBottom:"1px solid #eee",textAlign:"center",fontWeight:700,color:"#7B1FA2",fontSize:12}}>{totTrain?fmtNum(totTrain):"-"}</td>
-        <td style={{padding:"4px 5px",borderBottom:"1px solid #eee",textAlign:"center",fontWeight:700,color:"#2E7D32",fontSize:12}}>{isOC?"-":fmtNum(libere)}</td>
+        {!restricted&&<td style={{padding:"4px 5px",borderBottom:"1px solid #eee",textAlign:"center",fontWeight:700,color:"#FF8F00",fontSize:12}}>{totComm?fmtNum(totComm):"-"}</td>}
+        {!restricted&&<td style={{padding:"4px 5px",borderBottom:"1px solid #eee",textAlign:"center",fontWeight:700,color:"#7B1FA2",fontSize:12}}>{totTrain?fmtNum(totTrain):"-"}</td>}
+        {!restricted&&<td style={{padding:"4px 5px",borderBottom:"1px solid #eee",textAlign:"center",fontWeight:700,color:"#2E7D32",fontSize:12}}>{isOC?"-":fmtNum(libere)}</td>}
       </tr>;})}</tbody></table></div></div>);
 }

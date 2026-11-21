@@ -33,6 +33,23 @@ function apiMarkReportGenerated(payload){
   return fetch('/api/report-status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(function(r){return r.json();});
 }
 
+// Panoramica ristretta per i consulenti: solo le giornate "cliente" dei colleghi sui clienti
+// su cui il consulente ha almeno una giornata. Altri stati (busy/commercial/training), altri clienti e note sono rimossi.
+function buildOverviewData(data,user,year,month){
+  var mine={};var mE=(data.entries||{})[user]||{};
+  Object.keys(mE).forEach(function(k){var e=mE[k];if(!e)return;["am","pm"].forEach(function(h){var x=e[h];if(x&&x.status==="client"&&x.client)mine[x.client]=true;});});
+  var entries={},cons=[];
+  var prefix=year+"-"+String(month+1).padStart(2,"0");
+  (data.consultants||[]).forEach(function(n){
+    var cE=(data.entries||{})[n]||{};var out={};var any=false;
+    Object.keys(cE).forEach(function(k){
+      var e=cE[k];if(!e)return;var ne={};
+      ["am","pm"].forEach(function(h){var x=e[h];if(x&&x.status==="client"&&x.client&&mine[x.client])ne[h]={status:"client",client:x.client,potential:x.potential===true};});
+      if(ne.am||ne.pm){out[k]=ne;if(k.indexOf(prefix)===0)any=true;}});
+    entries[n]=out;
+    if(any||n===user)cons.push(n);});
+  return{entries:entries,consultants:cons,clientCount:Object.keys(mine).length};}
+
 export default function App(){
   var ds=useState(null),data=ds[0],sData=ds[1];var ls=useState(true),loading=ls[0],sLoad=ls[1];
   var gs=useState(false),logged=gs[0],sLog=gs[1];var ia=useState(false),isAdm=ia[0],sAdm=ia[1];
@@ -154,6 +171,7 @@ export default function App(){
         <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
           {isAdm&&aV.map(function(v){return<button key={v[0]} onClick={function(){sView(v[0]);}} style={{padding:"7px 14px",borderRadius:8,border:"none",fontSize:12,fontWeight:view===v[0]?700:400,background:view===v[0]?"rgba(255,255,255,.22)":"rgba(255,255,255,.08)",color:"#fff",cursor:"pointer",fontFamily:FONT}}>{v[1]}</button>;})}
           {isAdm&&<button onClick={function(){sSS(true);}} style={{padding:"7px 12px",borderRadius:8,border:"1px solid rgba(255,255,255,.25)",background:"transparent",color:"#fff",fontSize:12,cursor:"pointer",fontFamily:FONT}}>Impostazioni</button>}
+          {!isAdm&&[["personal","Il mio calendario"],["overview","Panoramica clienti"]].map(function(v){return<button key={v[0]} onClick={function(){sView(v[0]);sShowReport(false);}} style={{padding:"7px 14px",borderRadius:8,border:"none",fontSize:12,fontWeight:view===v[0]?700:400,background:view===v[0]?"rgba(255,255,255,.22)":"rgba(255,255,255,.08)",color:"#fff",cursor:"pointer",fontFamily:FONT}}>{v[1]}</button>;})}
           {!isAdm&&<button onClick={function(){sShowChPw(true);}} style={{padding:"7px 12px",borderRadius:8,border:"1px solid rgba(255,255,255,.25)",background:"transparent",color:"#fff",fontSize:12,cursor:"pointer",fontFamily:FONT}}>Cambia Password</button>}
           <button onClick={logout} style={{padding:"7px 14px",borderRadius:8,border:"1px solid rgba(255,255,255,.2)",background:"rgba(255,100,100,.15)",color:"#ffcccc",fontSize:11,cursor:"pointer",fontFamily:FONT}}>Esci</button></div></div></div>
     <div style={{maxWidth:1400,margin:"0 auto",padding:"20px 24px 40px"}}>
@@ -161,10 +179,17 @@ export default function App(){
         <button onClick={pM} style={{background:"#fff",border:"1px solid #ddd",borderRadius:8,padding:"6px 12px",cursor:"pointer",fontSize:18}}>&#8249;</button>
         <h2 style={{margin:0,fontSize:20,color:CL.greyDk,minWidth:200,textAlign:"center"}}>{MESI[mo]} {yr}</h2>
         <button onClick={nM} style={{background:"#fff",border:"1px solid #ddd",borderRadius:8,padding:"6px 12px",cursor:"pointer",fontSize:18}}>&#8250;</button></div>}
-      {view!=="dashboard"&&!isAdm&&<Legenda clients={data.clients} entries={data.entries[user]||{}}/>}
-      {!isAdm&&<div style={{background:"#fff",borderRadius:16,padding:20,boxShadow:"0 4px 20px rgba(0,0,0,.06)"}}><Calendar year={yr} month={mo} entries={data.entries[user]||{}} clients={data.clients} customHolidays={data.customHolidays||[]} onDayClick={sED} onDrop={hMV} onCopy={hCP}/></div>}
-      {!isAdm&&!showReport&&(yr<new Date().getFullYear()||(yr===new Date().getFullYear()&&mo<=new Date().getMonth()))&&<div style={{textAlign:"center",marginTop:16}}><button onClick={function(){sShowReport(true);}} style={{padding:"10px 24px",borderRadius:8,border:"1px solid "+CL.red,background:"#fff",color:CL.red,fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:FONT}}>Genera Report {MESI[mo]} {yr}</button></div>}
-      {!isAdm&&showReport&&function(){
+      {view!=="dashboard"&&!isAdm&&view==="personal"&&<Legenda clients={data.clients} entries={data.entries[user]||{}}/>}
+      {!isAdm&&view==="overview"&&function(){var ov=buildOverviewData(data,user,yr,mo);
+        return(<div style={{background:"#fff",borderRadius:16,padding:20,boxShadow:"0 4px 20px rgba(0,0,0,.06)"}}>
+          <h3 style={{margin:"0 0 6px",color:CL.greyDk,fontSize:16}}>Panoramica clienti - {MESI[mo]} {yr}</h3>
+          <p style={{margin:"0 0 14px",fontSize:12,color:"#888"}}>Vedi solo le giornate pianificate dai colleghi sui tuoi stessi clienti.</p>
+          {ov.clientCount===0?<p style={{textAlign:"center",color:"#bbb",padding:"20px 0"}}>Non hai ancora giornate registrate su clienti.</p>:
+          <Panoramica restricted={true} entries={ov.entries} consultants={ov.consultants} clients={data.clients} clientBudgets={{}} clientEndDates={{}} clientStartDates={{}} customHolidays={data.customHolidays||[]} onCallConsultants={[]} year={yr} month={mo}/>}
+        </div>);}()}
+      {!isAdm&&view==="personal"&&<div style={{background:"#fff",borderRadius:16,padding:20,boxShadow:"0 4px 20px rgba(0,0,0,.06)"}}><Calendar year={yr} month={mo} entries={data.entries[user]||{}} clients={data.clients} customHolidays={data.customHolidays||[]} onDayClick={sED} onDrop={hMV} onCopy={hCP}/></div>}
+      {!isAdm&&view==="personal"&&!showReport&&(yr<new Date().getFullYear()||(yr===new Date().getFullYear()&&mo<=new Date().getMonth()))&&<div style={{textAlign:"center",marginTop:16}}><button onClick={function(){sShowReport(true);}} style={{padding:"10px 24px",borderRadius:8,border:"1px solid "+CL.red,background:"#fff",color:CL.red,fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:FONT}}>Genera Report {MESI[mo]} {yr}</button></div>}
+      {!isAdm&&view==="personal"&&showReport&&function(){
         var cE=data.entries[user]||{};var dayRows=[];var trainRows=[];
         for(var d=1;d<=daysInMonth(yr,mo);d++){var e=cE[makeKey(yr,mo,d)];if(!e)continue;
           var amC=e.am&&e.am.status==="client"&&e.am.client?(e.am.potential?"("+e.am.client+")":e.am.client):null;
