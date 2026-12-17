@@ -64,6 +64,29 @@ export function getUsedClients(entries){
     ["am","pm"].forEach(function(h){var x=e[h];if(x&&x.status==="client"&&x.client)used[x.client]=true;});});
   return Object.keys(used);}
 
+// Numero settimana ISO 8601 (settimana ancorata al giovedi'), calcolato in UTC.
+export function isoWeekNum(y,m,d){
+  var dt=new Date(Date.UTC(y,m,d));var dow=(dt.getUTCDay()+6)%7;
+  dt.setUTCDate(dt.getUTCDate()-dow+3);
+  var ft=new Date(Date.UTC(dt.getUTCFullYear(),0,4));var fdw=(ft.getUTCDay()+6)%7;
+  ft.setUTCDate(ft.getUTCDate()-fdw+3);
+  return 1+Math.round((dt-ft)/(7*86400000));}
+
+// Settimane complete lun-dom che intersecano il mese (anche a cavallo tra due mesi):
+// [{num,days:[{y,m,d}x7],isoW,isoY,label}]. Stessa logica della Dashboard.
+export function getFullWeeks(year,month){
+  var weeks=[],last=new Date(year,month+1,0),first=new Date(year,month,1);
+  var dow=(first.getDay()+6)%7;var mon=new Date(year,month,1-dow),n=1;
+  function m3(mi){return MESI[mi].substring(0,3);}
+  while(mon<=last){
+    var days=[];
+    for(var i=0;i<7;i++){var dt=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+i);days.push({y:dt.getFullYear(),m:dt.getMonth(),d:dt.getDate()});}
+    var f=days[0],l=days[6],th=days[3];
+    weeks.push({num:n,days:days,isoW:isoWeekNum(th.y,th.m,th.d),isoY:String(th.y).substring(2),
+      label:f.m===l.m?(f.d+"\u2013"+l.d+" "+m3(l.m)):(f.d+" "+m3(f.m)+"\u2013"+l.d+" "+m3(l.m))});
+    n++;mon=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+7);}
+  return weeks;}
+
 export function makeKey(y,m,d){return y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");}
 export function parseKey(k){var p=k.split("-").map(Number);return{year:p[0],month:p[1]-1,day:p[2]};}
 export function daysInMonth(y,m){return new Date(y,m+1,0).getDate();}
