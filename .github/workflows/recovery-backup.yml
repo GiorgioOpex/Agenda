@@ -28,6 +28,8 @@ jobs:
 
           WORK=$(mktemp -d)
           trap 'rm -rf "$WORK"' EXIT
+          export GNUPGHOME="$WORK/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
 
           printf '%s' "$RCLONE_CFG" > "$WORK/rclone.conf"
           export RCLONE_CONFIG="$WORK/rclone.conf"
