@@ -1,0 +1,68 @@
+name: Recovery Agenda Backup
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  recovery:
+    if: github.actor == 'GiorgioOpex'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Install recovery tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y rclone gnupg
+
+      - name: Recover encrypted backups
+        env:
+          RCLONE_CFG: ${{ secrets.RCLONE_CONFIG }}
+          OLD_PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+          NEW_PASS: ${{ secrets.RECOVERY_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          WORK=$(mktemp -d)
+          trap 'rm -rf "$WORK"' EXIT
+
+          printf '%s' "$RCLONE_CFG" > "$WORK/rclone.conf"
+          export RCLONE_CONFIG="$WORK/rclone.conf"
+
+          for FILE in \
+            agenda-backup-2026-12-15_213759Z.sql.gz.gpg \
+            agenda-backup-2026-12-23_084522Z.sql.gz.gpg
+          do
+            rclone copyto \
+              "onedrive:Backup-Agenda-Supabase/$FILE" \
+              "$WORK/$FILE"
+
+            OUT="recovery-$FILE"
+
+            gpg --batch --yes --no-symkey-cache \
+              --pinentry-mode loopback \
+              --passphrase-fd 3 \
+              --decrypt "$WORK/$FILE" \
+              3<<<"$OLD_PASS" \
+            | gpg --batch --yes --no-symkey-cache \
+              --pinentry-mode loopback \
+              --passphrase-fd 3 \
+              --symmetric --cipher-algo AES256 \
+              --output "$WORK/$OUT" \
+              3<<<"$NEW_PASS"
+
+            gpg --batch --no-symkey-cache \
+              --pinentry-mode loopback \
+              --passphrase-fd 3 \
+              --decrypt "$WORK/$OUT" \
+              3<<<"$NEW_PASS" | gzip -t
+
+            rclone copyto \
+              "$WORK/$OUT" \
+              "onedrive:Agenda-OPEX-Recupero/$OUT"
+
+            echo "Backup recuperato e verificato: $OUT"
+          done
